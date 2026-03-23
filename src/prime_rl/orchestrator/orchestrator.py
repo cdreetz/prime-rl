@@ -328,6 +328,16 @@ async def orchestrate(config: OrchestratorConfig):
     )
     scheduler.model_name = rollout_model_name
 
+    if is_vlm:
+        images_dir = config.output_dir / "assets" / "images"
+        images_dir.mkdir(parents=True, exist_ok=True)
+
+        def _offload_rollout_images(rollout: vf.RolloutOutput) -> None:
+            offload_images_to_disk([rollout], config.output_dir)
+
+        scheduler.on_rollout_complete = _offload_rollout_images
+        logger.info("VLM incremental image offloading enabled (images offloaded as rollouts complete)")
+
     if checkpoint_step is not None and config.model.lora is not None and enable_policy_updates:
         assert config.model.lora.name is not None
         scheduler.model_name = config.model.lora.name
@@ -519,13 +529,14 @@ async def orchestrate(config: OrchestratorConfig):
         generate_completions_time = scheduler.last_batch_generation_time
         train_rollouts = train_task.result()
 
-        # VLM: offload base64 images to disk immediately to free memory
+        # VLM: offload any remaining base64 images to disk to free memory
         if is_vlm:
             offload_start = time.perf_counter()
             num_offloaded = offload_images_to_disk(train_rollouts, config.output_dir)
             if num_offloaded:
                 logger.info(
-                    f"VLM offloaded {num_offloaded} unique images to disk in {time.perf_counter() - offload_start:.2f}s"
+                    f"VLM offloaded {num_offloaded} remaining images to disk in "
+                    f"{time.perf_counter() - offload_start:.2f}s"
                 )
 
         # Apply rollout filters (zeros reward/mask for degenerate generations)

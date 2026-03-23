@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import NamedTuple, cast
 
@@ -96,6 +97,8 @@ class Scheduler:
 
         # Inference pool - used for admin operations (adapter sync) and metrics
         self.inference_pool = inference_pool
+
+        self.on_rollout_complete: Callable[[vf.RolloutOutput], None] | None = None
 
         self.max_retries_by_task = {env.resolved_name: env.max_retries for env in config.env}
         self.deferred_group_scoring_tasks = set(deferred_group_scoring_tasks or ())
@@ -437,6 +440,11 @@ class Scheduler:
                         group.rollouts_to_schedule += 1
                         continue
 
+                    if self.on_rollout_complete is not None:
+                        try:
+                            self.on_rollout_complete(rollout)
+                        except Exception as cb_err:
+                            self.logger.warning(f"on_rollout_complete callback failed (non-fatal): {cb_err}")
                     group.completed_rollouts.append(rollout)
                     if len(group.completed_rollouts) < self.rollouts_per_example:
                         continue
