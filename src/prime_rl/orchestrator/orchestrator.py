@@ -529,8 +529,7 @@ async def orchestrate(config: OrchestratorConfig):
         generate_completions_time = scheduler.last_batch_generation_time
         train_rollouts = train_task.result()
 
-        # VLM: offload any remaining base64 images (most are already offloaded incrementally
-        # via scheduler.on_rollout_complete, this handles any edge cases)
+        # VLM: offload any remaining base64 images to disk to free memory
         if is_vlm:
             offload_start = time.perf_counter()
             num_offloaded = offload_images_to_disk(train_rollouts, config.output_dir)
